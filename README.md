@@ -1,342 +1,136 @@
-# 🛢️ Oil Spill Detection System
+# Oil spill detection
 
-A comprehensive deep learning system for detecting and segmenting oil spills in satellite/aerial imagery using state-of-the-art computer vision models.
+**[Open the live demo](https://symooomzip.github.io/oil-spill-detection-ml/)**
 
-![Python](https://img.shields.io/badge/Python-3.8+-blue?logo=python)
+[![The website: a boat cutting through an oil slick under the headline "Find oil spills from above"](docs/preview.jpg)](https://symooomzip.github.io/oil-spill-detection-ml/)
+
+[![Tests](https://github.com/Symooomzip/oil-spill-detection-ml/actions/workflows/test.yml/badge.svg)](https://github.com/Symooomzip/oil-spill-detection-ml/actions/workflows/test.yml)
+![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-red?logo=pytorch)
-![Gradio](https://img.shields.io/badge/Gradio-UI-orange?logo=gradio)
-![License](https://img.shields.io/badge/License-MIT-green)
+![ONNX Runtime Web](https://img.shields.io/badge/ONNX_Runtime-Web-0c2629)
 
-## 📋 Table of Contents
+Deep learning models that outline oil spills in aerial and satellite images, and a website that runs them in your browser. Images never leave the visitor's device.
 
-- [Overview](#overview)
-- [Features](#features)
-- [Model Performance](#model-performance)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Project Structure](#project-structure)
-- [Models](#models)
-- [Dataset](#dataset)
-- [Training](#training)
-- [Web Interface](#web-interface)
-- [Results](#results)
+## What the website does
 
-## 🌊 Overview
+- **Detects and measures.** Open a photo, paste one, or pick a sample. The page outlines the slick, measures its area and exports the image or mask.
+- **Runs real networks.** U-Mamba, MultiCBAM and TransUNet run locally through ONNX Runtime Web. Radar-style samples use a classical dark-spot detector, because the networks learned from colour photos.
+- **Forecasts the drift.** Set the wind and current, and watch where the detected slick goes next.
+- **Shows its work.** The four steps from image to area play live on whatever image is loaded.
+- **Has a live ocean.** The hero is a WebGL fluid simulation with thin-film colours. Steer the boat through the oil, and watch the film stain the headline.
 
-This project implements multiple state-of-the-art deep learning models for oil spill detection with two main tasks:
+The site is plain HTML, CSS and JavaScript with no build step. It works on phones and respects reduced-motion settings.
 
-1. **Classification**: Determine if an image contains an oil spill
-2. **Segmentation**: Precisely locate and segment oil spill regions
+## Results
 
-The system includes a user-friendly Gradio web interface for easy inference and visualization.
+Five segmentation networks were trained for 30 epochs. IoU is the overlap between the predicted slick and the hand-drawn one, from 0 to 1.
 
-## ✨ Features
+| Network | Built from | Test IoU | Best validation IoU | In the demo |
+| --- | --- | --- | --- | --- |
+| MultiCBAM | UNet++, EfficientNet-B4 | **0.823** | 0.844 | Yes |
+| U-Mamba | U-Net, EfficientNet-B3 | 0.822 | 0.844 | Yes, default for photos |
+| UNet++ | UNet++, EfficientNet-B7 | 0.810 | 0.866 | No, over GitHub's 100 MB limit |
+| VMUNet | U-Net, MiT-B2 | 0.762 | **0.877** | No |
+| TransUNet | DeepLabV3+, MiT-B3 | 0.676 | 0.845 | Yes |
 
-- 🎯 **Multiple Classification Models**: InternImage, MobileNetV4, RepLKNet, ConvNeXtV2, EfficientNetV3
-- 🎨 **Advanced Segmentation Models**: VMUNet, UNet++, TransUNet, U-Mamba, MultiCBAM
-- 🖥️ **Interactive Web Interface**: Gradio-based UI for easy model testing
-- 📊 **Comprehensive Training Pipeline**: Automated training with performance tracking
-- 📈 **Visualization Tools**: Performance plots and segmentation overlays
-- 💾 **Model Persistence**: Save and load trained models
-- 🔄 **Data Augmentation**: Built-in augmentation for robust training
+Test IoU is the average per image over the 65 test photos that have an oil outline. The names come from the papers that inspired each model; the "Built from" column says what the code actually uses.
 
-## 📊 Model Performance
+![Training curves of the segmentation models](segmentation_results.png)
 
-### Classification Models
+### Known limits
 
-| Model          | Validation Accuracy |
-| -------------- | ------------------- |
-| InternImage    | 100.0%              |
-| MobileNetV4    | 100.0%              |
-| RepLKNet       | 100.0%              |
-| ConvNeXtV2     | 100.0%              |
-| EfficientNetV3 | 100.0%              |
+- **The test set is easier than it looks.** 53 of the 72 test photos come from a source photo that is also in the training set, and validation has only 8 images. Expect lower scores on new places.
+- **The classifiers' 100% accuracy is not meaningful.** The label code counts only category 1 as oil, so all 8 validation images were labelled "no oil" although all of them contain oil.
+- **The Dice loss applies a second softmax.** The networks already end in one, so even a perfect mask scores about 0.47 on the validation set. This explains why the loss curves flatten there.
+- **The drift forecast is a first estimate.** It adds the current to 3% of the wind and spreads the oil with Okubo's scale-dependent mixing. It leaves out tides, coastlines, evaporation and the Earth's rotation.
 
-### Segmentation Models
+This is a research demo. Do not use it to direct a spill response.
 
-| Model     | Validation IoU |
-| --------- | -------------- |
-| VMUNet    | 0.8769         |
-| UNet++    | 0.8662         |
-| TransUNet | 0.8454         |
-| U-Mamba   | 0.8444         |
-| MultiCBAM | 0.8439         |
-
-## 🚀 Installation
-
-### Prerequisites
-
-- Python 3.8 or higher
-- CUDA-capable GPU (recommended)
-- 8GB+ RAM
-- 10GB+ free disk space
-
-### Step 1: Clone the Repository
+## Run the website locally
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/oil-spill-detection.git
-cd oil-spill-detection
+git clone https://github.com/Symooomzip/oil-spill-detection-ml.git
+cd oil-spill-detection-ml
+python -m http.server 8000 --directory docs
 ```
 
-### Step 2: Create Virtual Environment
+Open http://localhost:8000. To run the tests, which need Node.js 22 or newer and no packages:
 
 ```bash
-# Create virtual environment
-python -m venv oil_spill_env
-
-# Activate virtual environment
-# On Windows:
-oil_spill_env\\Scripts\\activate
-# On Linux/Mac:
-source oil_spill_env/bin/activate
+npm test
 ```
 
-### Step 3: Install Dependencies
+### Add your own network
 
 ```bash
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-pip install gradio opencv-python numpy matplotlib pandas pillow
-pip install timm segmentation-models-pytorch albumentations
-pip install roboflow scikit-learn tqdm
+pip install -r requirements.txt
+python export_onnx.py --model VMUNet --weights OilSpillProject/VMUNet_best.pth
 ```
 
-## 💻 Usage
+The script checks the exported network against PyTorch, writes it to `docs/models/` and adds it to the site. You can also open any `.onnx` file directly on the page.
 
-### Quick Start with Web Interface
+### Deploy
 
-Run the Gradio web application:
+The site is hosted for free on GitHub Pages. In the repository, open Settings > Pages, choose "Deploy from a branch", then pick the branch and the `/docs` folder.
+
+## Train the models
 
 ```bash
-python oil_spill_gradio_app.py
+python -m venv .venv
+.venv\Scripts\activate          # Linux and macOS: source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-The interface will open in your browser at `http://localhost:7860`
+For a GPU, install PyTorch first with the command from [pytorch.org](https://pytorch.org/get-started/locally/).
 
-### Using the Main Script
-
-For training and evaluation:
-
-```bash
-python main.py
-```
-
-### Training Custom Models
-
-```bash
-python run_training.py
-```
-
-## 📁 Project Structure
-
-```
-oil-spill-detection/
-├── main.py                      # Main training and evaluation script
-├── oil_spill_gradio_app.py     # Gradio web interface
-├── run_training.py             # Training pipeline
-├── helper_functions.py         # Utility functions
-├── export_onnx.py              # Export a checkpoint for the website
-├── docs/                       # Website (GitHub Pages)
-├── REPORT.md                   # Performance report
-├── OilSpillProject/            # Trained models directory
-│   ├── *_best.pth             # Best model checkpoints
-│   └── *_final.pth            # Final model checkpoints
-├── classification_results.png  # Classification performance plots
-├── segmentation_results.png    # Segmentation performance plots
-└── README.md                   # This file
-```
-
-## 🤖 Models
-
-### Classification Models
-
-1. **InternImage**: Transformer-based model with large kernel attention
-2. **MobileNetV4**: Efficient mobile-optimized architecture
-3. **RepLKNet**: Large kernel convolutional network
-4. **ConvNeXtV2**: Modern ConvNet architecture
-5. **EfficientNetV3**: Compound scaling efficient network
-
-### Segmentation Models
-
-1. **VMUNet**: Vision Mamba U-Net for medical/satellite segmentation
-2. **UNet++**: Nested U-Net with dense skip connections
-3. **TransUNet**: Transformer-CNN hybrid architecture
-4. **U-Mamba**: U-Net with Mamba blocks
-5. **MultiCBAM**: Multi-scale CBAM attention mechanism
-
-## 📦 Dataset
-
-The project uses the **Oil Spill Detection** dataset from Roboflow:
-
-- **Format**: COCO
-- **Task**: Instance segmentation
-- **Classes**: Oil spill regions
-- **Splits**: Train, Validation, Test
-
-Dataset is downloaded automatically when running the scripts. This requires a free Roboflow API key, provided through the `ROBOFLOW_API_KEY` environment variable:
+The dataset downloads by itself and needs a free Roboflow API key:
 
 ```bash
 # Windows (PowerShell)
 $env:ROBOFLOW_API_KEY="your_key"
-# Linux / macOS
+# Linux and macOS
 export ROBOFLOW_API_KEY=your_key
 ```
 
-## 🏋️ Training
-
-### Train All Models
+Then train, or open the Gradio app on the trained weights:
 
 ```bash
 python run_training.py
+python oil_spill_gradio_app.py   # http://localhost:7860
 ```
 
-### Train Specific Model Type
+Weights are saved in `OilSpillProject/` as `*_best.pth` and `*_final.pth`. They are too large for this repository.
 
-Edit `run_training.py` to select classification or segmentation:
+## Project structure
 
-```python
-# For classification only
-cls_results = train_all_classification_models(train_loader, val_loader, num_epochs=30)
-
-# For segmentation only
-seg_results = train_all_segmentation_models(train_loader, val_loader, num_epochs=30)
+```
+├── docs/                      The website (GitHub Pages)
+│   ├── index.html, style.css
+│   ├── js/
+│   │   ├── app.js             Starts every section
+│   │   ├── ocean.js           Hero: oil simulation, floating headline, boat
+│   │   ├── detector.js        Detector interface
+│   │   ├── detect.js          Dark-spot baseline, ONNX runner, outlines
+│   │   ├── drift.js           Drift forecast
+│   │   ├── pipeline.js        The four live steps
+│   │   ├── chart.js           Training curves
+│   │   └── scenes.js          Synthetic radar samples
+│   └── models/                Exported networks and their manifest
+├── tests/                     Website tests
+├── main.py                    Datasets, models and training loops
+├── run_training.py            Full training run and report
+├── helper_functions.py        Evaluation and report helpers
+├── oil_spill_gradio_app.py    Local app for all trained models
+├── export_onnx.py             Converts a checkpoint for the website
+└── REPORT.md                  Training report
 ```
 
-### Training Configuration
+## Dataset
 
-- **Batch Size**: 16 (adjustable based on GPU memory)
-- **Learning Rate**: 0.001
-- **Optimizer**: AdamW with weight decay
-- **Scheduler**: Cosine Annealing / StepLR
-- **Loss Functions**:
-  - Classification: CrossEntropyLoss
-  - Segmentation: Dice Loss
-- **Metrics**:
-  - Classification: Accuracy
-  - Segmentation: IoU (Intersection over Union)
+[Oil Spill Detection](https://universe.roboflow.com/mon-ehjb6/oil-spill-detection-gajxc) on Roboflow, licensed CC BY 4.0. It has 2,487 training, 8 validation and 72 test images in COCO format.
 
-## 🌐 Web Interface
+## Credits
 
-### Website (`docs/`)
+Built by Fakir Mohammed ([@Symooomzip](https://github.com/Symooomzip)) with [PyTorch](https://pytorch.org/), [timm](https://github.com/huggingface/pytorch-image-models), [Segmentation Models PyTorch](https://github.com/qubvel-org/segmentation_models.pytorch), [ONNX Runtime](https://onnxruntime.ai/) and [Gradio](https://gradio.app/).
 
-A static site that runs entirely in the browser, so it can be hosted for free on GitHub Pages. It outlines slicks, measures their area and compares the segmentation networks.
-
-```bash
-# Preview locally at http://localhost:8000
-python -m http.server 8000 --directory docs
-```
-
-**Deploy:** in the repository's Settings > Pages, choose "Deploy from a branch", then the branch and the `/docs` folder.
-
-**Add a trained network:** without one, the site uses a classical dark-spot detector for radar images. To run your own checkpoint in the browser:
-
-```bash
-pip install torch timm segmentation-models-pytorch onnx onnxruntime
-python export_onnx.py --model VMUNet --weights OilSpillProject/VMUNet_best.pth
-```
-
-This writes `docs/models/VMUNet.onnx` (about 55 MB) and adds it to the site. Commit both changed files in `docs/models/`.
-
-### Gradio app
-
-`python oil_spill_gradio_app.py` runs all trained models locally, with one tab for classification and one for segmentation.
-
-## 📈 Results
-
-Performance visualizations are automatically generated:
-
-- `classification_results.png`: Accuracy and loss curves for all classification models
-- `segmentation_results.png`: IoU and loss curves for all segmentation models
-
-See `REPORT.md` for detailed performance analysis.
-
-## 🛠️ Advanced Usage
-
-### Custom Dataset
-
-To use your own dataset:
-
-1. Prepare data in COCO format
-2. Update dataset path in `main.py`:
-   ```python
-   DATASET_PATH = "path/to/your/dataset"
-   ```
-
-### Model Inference
-
-```python
-from helper_functions import load_model, predict
-
-# Load model
-model = load_model("InternImage_best.pth")
-
-# Predict
-result = predict(model, "path/to/image.jpg")
-```
-
-### Export Models
-
-Models are saved in PyTorch format (`.pth`):
-
-- `*_best.pth`: Best validation performance
-- `*_final.pth`: Final epoch weights
-
-## 🐛 Troubleshooting
-
-### CUDA Out of Memory
-
-- Reduce batch size in training scripts
-- Use smaller model variants
-- Enable gradient checkpointing
-
-### Model Loading Errors
-
-- Ensure model files are in `OilSpillProject/` directory
-- Check file naming convention: `ModelName_best.pth`
-- Verify PyTorch version compatibility
-
-### Gradio Interface Issues
-
-- Check port 7860 is not in use
-- Try different port: `demo.launch(server_port=7861)`
-- Ensure models are properly loaded
-
-## 📝 Citation
-
-If you use this project in your research, please cite:
-
-```bibtex
-@misc{oil-spill-detection-2024,
-  title={Oil Spill Detection System using Deep Learning},
-  author={Your Name},
-  year={2024},
-  publisher={GitHub},
-  url={https://github.com/YOUR_USERNAME/oil-spill-detection}
-}
-```
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 🙏 Acknowledgments
-
-- [Roboflow](https://roboflow.com/) for dataset hosting
-- [Timm](https://github.com/huggingface/pytorch-image-models) for pretrained models
-- [Segmentation Models PyTorch](https://github.com/qubvel/segmentation_models.pytorch) for segmentation architectures
-- [Gradio](https://gradio.app/) for the web interface framework
-
-## 👥 Authors
-
-**Fakir mohammed**
-
-- GitHub: [@Symooomzip](https://github.com/Symooomzip)
-
-## 🔗 Links
-
-- [Project Repository](https://github.com/Symooomzip/oil-spill-detection)
-- [Issue Tracker](https://github.com/Symooomzip/oil-spill-detection/issues)
-- [Dataset](https://universe.roboflow.com/mon-ehjb6/oil-spill-detection-gajxc)
-
----
-
-**Made with ❤️ for environmental protection**
+Released under the MIT License.

@@ -1,0 +1,20 @@
+# Training and the Gradio app
+torch>=2.0
+torchvision
+timm
+segmentation-models-pytorch
+albumentations
+opencv-python
+gradio
+roboflow
+scikit-learn
+numpy
+pandas
+matplotlib
+seaborn
+pillow
+tqdm
+tabulate
+# Exporting networks for the website
+onnx
+onnxruntime

@@ -117,7 +117,7 @@ export function regions(score, w, h, cut, minPx) {
   }
   const keep = list.filter((r) => r.area >= minPx).sort((a, b) => b.area - a.area);
   mask.fill(0); for (const r of keep) { for (const p of r.px) mask[p] = 1; delete r.px; }
-  return { mask, list: keep };
+  return { mask, labels: lab, list: keep }; // labels holds each pixel's region id
 }
 
 // Marching squares on a softened mask, chained into closed paths.

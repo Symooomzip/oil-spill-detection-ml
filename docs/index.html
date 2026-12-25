@@ -4,28 +4,43 @@
 <meta charset="utf-8">
 <title>Oil spill detection</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Outline and measure oil slicks in satellite images, in your browser. Five segmentation networks compared, best validation IoU 0.877.">
-<meta name="claude:search" content="Website for an oil spill detection project. Visitors push a live oil slick around, run a slick detector on sample or uploaded satellite images, measure the area, and compare the training curves of five segmentation networks. Dark sea look with orange containment lines.">
+<meta name="description" content="Outline an oil slick, measure it and forecast where it drifts, in your browser. Runs trained segmentation networks on your own device.">
+<meta name="claude:search" content="Website for an oil spill detection project. Visitors steer a small boat through a live oil slick, run a slick detector on sample or uploaded images, measure the area, forecast where the slick drifts with wind and current, and compare five segmentation networks. Dark sea look with orange containment booms.">
+<meta property="og:title" content="Oil spill detection">
+<meta property="og:description" content="Outline an oil slick, measure it and forecast where it drifts, in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://symooomzip.github.io/oil-spill-detection-ml/">
+<meta property="og:image" content="https://symooomzip.github.io/oil-spill-detection-ml/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#071a1c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23071a1c'/%3E%3Cpath d='M7 18c0-6 6-9 11-8s8 5 6 9-6 5-10 4-7-1-7-5z' fill='none' stroke='%23ff5c1f' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="hero">
+<header class="hero" id="top">
   <canvas id="ocean" aria-hidden="true"></canvas>
+  <svg class="boat" id="boat" viewBox="-40 -40 80 80" aria-hidden="true">
+    <path d="M14-7 32-25M14 7 32 25" stroke="#ff5c1f" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 7"/>
+    <path d="M-28-9q-3 9 0 18H8q14-2 20-9Q22-7 8-9z" fill="#06191a" opacity=".45" transform="translate(-2 4)"/>
+    <path d="M-28-9q-3 9 0 18H8q14-2 20-9Q22-7 8-9z" fill="#eaf1ee"/>
+    <path d="M-25-6q-2 6 0 12H7Q17 4 22 0 17-4 7-6z" fill="#c9d6d2"/>
+    <path d="M-16-5H1v10h-17z" fill="#0c2629"/><path d="M-3-4h3v8h-3z" fill="#7fb4b4"/>
+    <circle cx="10" r="2.4" fill="#ff5c1f"/>
+  </svg>
   <nav>
     <a class="brand" href="#top">Oil spill detection</a>
-    <a href="#detect">Detector</a><a href="#results">Results</a><a href="#run">Run it</a>
+    <a href="#detect">Detector</a><a href="#drift">Drift</a><a href="#results">Results</a><a href="#run">Run it</a>
     <a href="https://github.com/Symooomzip/oil-spill-detection-ml">GitHub</a>
   </nav>
-  <div class="lead" id="top">
-    <h1>Find oil spills in satellite images</h1>
-    <p>Outline a slick, measure its area and export the mask. Your image never leaves your browser.</p>
-    <p class="cta"><a class="btn" href="#detect">Open the detector</a></p>
+  <h1 id="title"><span>Find oil</span> <span>spills from</span> <span>above</span></h1>
+  <div class="lead">
+    <p>Outline a slick, measure it, and see where it drifts next. Your image never leaves your browser.</p>
+    <a class="btn" href="#detect">Open the detector</a>
+    <p class="hint" id="hint">Steer the boat through the oil.</p>
   </div>
-  <p class="hint">Drag through the oil. The orange line follows its edge.</p>
 </header>
+<canvas class="boomline" aria-hidden="true"></canvas>
 
 <main>
 <section class="bench" id="detect">
@@ -67,24 +82,53 @@
   <p class="fine" id="methodNote"></p>
 </section>
 
+<section class="drift" id="drift">
+  <div class="head">
+    <h2>Where it goes next</h2>
+    <p>Follows the slick outlined above. Turn the dials to change the weather.</p>
+  </div>
+  <div class="ops">
+    <div class="chart-sea">
+      <canvas id="sea" role="img" aria-label="Forecast path of the detected slick"></canvas>
+      <div class="play"><button id="play">Pause</button>
+        <label for="hour"><span class="sr">Time after detection</span><input type="range" id="hour" min="0" max="1000" step="1" value="0"></label>
+        <output id="hourOut" for="hour">0 h</output></div>
+    </div>
+    <div class="dials">
+      <div class="flow"><div class="dial" id="wind" role="slider" tabindex="0" aria-label="Wind direction" aria-valuemin="0" aria-valuemax="360"><i></i></div>
+        <div><label for="windSpeed">Wind</label><input type="range" id="windSpeed" min="0" step="1"><output id="windOut" for="windSpeed"></output></div></div>
+      <div class="flow"><div class="dial" id="current" role="slider" tabindex="0" aria-label="Current direction" aria-valuemin="0" aria-valuemax="360"><i></i></div>
+        <div><label for="currentSpeed">Current</label><input type="range" id="currentSpeed" min="0" step="0.05"><output id="currentOut" for="currentSpeed"></output></div></div>
+    </div>
+    <div class="says">
+      <p class="verdict" id="driftSays" role="status"></p>
+      <dl><div><dt>Drift speed</dt><dd id="driftSpeed"></dd></div><div><dt>Spread</dt><dd id="driftSpread"></dd></div><div><dt>Outside the image by then</dt><dd id="driftOut"></dd></div></dl>
+    </div>
+  </div>
+  <p class="fine">A first estimate: the current plus 3% of the wind, with random spreading. It leaves out tides, coastlines, evaporation and the Earth's rotation. North is up, and distances are only right if the metres per pixel are.</p>
+</section>
+
 <section class="fog" id="results">
-  <h2>VMUNet drew the closest outlines, with an IoU of 0.877</h2>
-  <p class="sub">IoU is the overlap between the predicted slick and the hand-drawn one, from 0 to 1. These are validation scores over 30 epochs. Pick a network to follow its curve.</p>
+  <h2>MultiCBAM and U-Mamba drew the closest outlines</h2>
+  <p class="sub">The large number is IoU on the test photos: the overlap between the predicted slick and the hand-drawn one, from 0 to 1. The curves show validation IoU over 30 epochs. Pick a network to follow its curve.</p>
   <div class="chartgrid">
     <div class="nets" id="nets" role="group" aria-label="Networks"></div>
     <figure><div class="plot"><svg id="chart" role="img" aria-label="Validation IoU per epoch for five networks"></svg><div class="tip" id="tip" hidden></div></div>
       <figcaption>Curves are read off the saved training plot, accurate to about 0.005. Best scores come from the project report.</figcaption></figure>
   </div>
-  <p class="caveat"><b>The classifiers need a harder test.</b> All five scored 100% from the first epoch. That usually means the validation set is too easy or holds a single class, so the outlines above are the result to trust.</p>
+  <div class="caveats">
+    <p><b>The test is easier than it looks.</b> 53 of the 72 test photos come from a source photo that is also in the training set, and validation had only 8 images. Expect lower scores on new places.</p>
+    <p><b>The five classifiers are not in this ranking.</b> They reported 100% accuracy, but the labels mark only one of the oil categories as oil, so every validation image was labelled "no oil". That score says nothing about finding spills.</p>
+  </div>
 </section>
 
-<section class="boom">
+<section class="boom" id="steps">
   <h2>From image to outline</h2>
   <ol>
-    <li><b>Resize</b>The image becomes 224 by 224 pixels, normalised the way the encoder was pretrained.</li>
-    <li><b>Score</b>An encoder and decoder give every pixel a probability of being oil.</li>
-    <li><b>Outline</b>Pixels over the threshold are grouped, and small specks are dropped.</li>
-    <li><b>Measure</b>The pixel count times the ground resolution gives an area.</li>
+    <li><canvas id="step1" aria-hidden="true"></canvas><b>Resize</b>The networks see 224 by 224 pixels, normalised the way their encoder was pretrained.</li>
+    <li><canvas id="step2" aria-hidden="true"></canvas><b>Score</b>Every pixel gets a score for being oil. The brighter, the surer.</li>
+    <li><canvas id="step3" aria-hidden="true"></canvas><b>Outline</b>Pixels over the threshold are grouped, and small specks are dropped.</li>
+    <li><canvas id="step4" aria-hidden="true"></canvas><b>Measure</b>Oil pixels times the ground resolution gives an area. <span id="counted"></span></li>
   </ol>
 </section>
 
@@ -97,6 +141,7 @@
 python export_onnx.py --model VMUNet --weights OilSpillProject/VMUNet_best.pth</code></pre>
 </section>
 </main>
+<canvas class="boomline" aria-hidden="true"></canvas>
 <footer>
   <p>Built by Fakir Mohammed. <a href="https://github.com/Symooomzip/oil-spill-detection-ml">Code</a>, <a href="https://universe.roboflow.com/mon-ehjb6/oil-spill-detection-gajxc">training data</a>.</p>
   <p>A research demo. Do not use it to direct a spill response.</p>
