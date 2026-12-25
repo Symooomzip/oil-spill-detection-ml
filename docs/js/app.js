@@ -13,8 +13,11 @@ const models = new Map();                           // id -> { name, size, cut, 
 const st = { image: null, truth: null, scale: 1, score: null, found: null, view: 'outline', name: '', job: 0, anim: 0 };
 const view = $('view'), ctx = view.getContext('2d');
 let base = null, layer = null;
+// The samples are radar-style and the networks learned from colour photos, so each kind of image gets its own method.
+let photoModel = 'UMamba';                          // smallest download among the best on the test photos; then the last one picked
 
 const isModel = () => $('model').value !== 'dark';
+const isSample = () => !!st.truth;
 const busy = (t) => { $('busy').hidden = !t; $('busy').textContent = t || ''; };
 const canvasOf = (image) => { const c = document.createElement('canvas'); c.width = image.width; c.height = image.height; c.getContext('2d').putImageData(image, 0, 0); return c; };
 
@@ -86,6 +89,7 @@ function readout() {
   if (st.truth) { const v = iou(mask, st.truth); $('truth').textContent = v == null ? 'Correctly empty' : v.toFixed(3); }
   $('note').textContent = [
     soft.length ? `Set aside ${soft.length === 1 ? 'one dark patch' : soft.length + ' dark patches'} with a soft edge, shown dashed. Wind lulls look like this.` : '',
+    isSample() && isModel() ? 'The networks learned from colour photos, so expect wrong outlines on this radar-style sample. The dark-spot baseline suits it better.' : '',
     st.truth ? 'Synthetic scene, drawn so the right answer is known.' : 'Area is only right if the metres per pixel are.',
   ].filter(Boolean).join(' ');
 }
@@ -130,7 +134,7 @@ function sweepIn() {
 
 function pickScene(sc) {
   for (const b of $('scenes').children) b.setAttribute('aria-pressed', b.dataset.id === sc?.id);
-  if (sc) { const { image, truth } = renderScene(sc); $('pixel').value = 10; setImage(image, { truth, name: sc.id }); }
+  if (sc) { const { image, truth } = renderScene(sc); $('pixel').value = 10; setMethod('dark'); setImage(image, { truth, name: sc.id }); }
 }
 async function openFile(file) {
   if (!file) return;
@@ -139,23 +143,24 @@ async function openFile(file) {
     const bmp = await createImageBitmap(file), scale = Math.max(1, Math.max(bmp.width, bmp.height) / MAX);
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width / scale)); c.height = Math.max(1, Math.round(bmp.height / scale));
     const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
-    pickScene(null); await setImage(g.getImageData(0, 0, c.width, c.height), { scale, name: file.name.replace(/\.[^.]+$/, '') });
+    pickScene(null); if (isSample() && models.has(photoModel)) setMethod(photoModel);
+    await setImage(g.getImageData(0, 0, c.width, c.height), { scale, name: file.name.replace(/\.[^.]+$/, '') });
   } catch { $('note').textContent = `${file.name} could not be read as an image. Try a PNG or JPEG.`; }
 }
 async function addModelFile(file) {
   busy('Opening the network');
   try {
     const session = await openModel(new Uint8Array(await file.arrayBuffer())), id = 'file:' + file.name;
-    addModel(id, { name: file.name.replace(/\.onnx$/i, ''), size: 224, session }); $('model').value = id; methodChanged();
+    addModel(id, { name: file.name.replace(/\.onnx$/i, ''), size: 224, session }); setMethod(id); analyse();
   } catch (e) { busy(''); $('note').textContent = `${file.name} could not be opened. ${e.message}`; }
 }
 function addModel(id, m) { if (!models.has(id)) $('model').add(new Option(m.name, id)); models.set(id, m); }
-function methodChanged() {
+function setMethod(id) {
+  $('model').value = id; if (isModel()) photoModel = id;
   $('cut').value = isModel() ? .5 : .3; $('cutOut').textContent = (+$('cut').value).toFixed(2);
   $('methodNote').textContent = isModel()
-    ? 'A trained network from this project, running on your device. The threshold is the oil probability a pixel needs to count.'
-    : 'The baseline is not a neural network. It looks for patches darker than the sea around them, which is how oil shows up in radar images such as Sentinel-1. It is not made for ordinary colour photos. To use a trained network, load its ONNX file.';
-  analyse();
+    ? 'A trained network from this project, running on your device. It learned from colour photos of spills, not radar images. The threshold is the oil probability a pixel needs to count.'
+    : 'The baseline is not a neural network. It looks for patches darker than the sea around them, which is how oil shows up in radar images such as Sentinel-1. It is not made for ordinary colour photos. For photos, pick a trained network from the list or load an ONNX file.';
 }
 
 $('scenes').append(...SCENES.map((s) => { const b = document.createElement('button'); b.textContent = s.name; b.dataset.id = s.id; b.onclick = () => pickScene(s); return b; }));
@@ -163,7 +168,7 @@ $('views').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; st.v
 $('reveal').oninput = () => { cancelAnimationFrame(st.anim); paint(); };
 $('cut').oninput = () => { $('cutOut').textContent = (+$('cut').value).toFixed(2); measure(); };
 $('pixel').oninput = () => st.found && readout();
-$('model').onchange = methodChanged;
+$('model').onchange = () => { setMethod($('model').value); analyse(); };
 $('file').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
 $('onnx').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
 const stage = $('stage');
@@ -180,10 +185,11 @@ function save(c, suffix) { c.toBlob((b) => { const a = document.createElement('a
 $('savePng').onclick = () => layer && save(layer, st.view);
 $('saveMask').onclick = () => { if (!st.found) return; const { width: w, height: h } = st.image, o = new ImageData(w, h); st.found.mask.forEach((m, i) => { o.data.fill(m ? 255 : 0, i * 4, i * 4 + 3); o.data[i * 4 + 3] = 255; }); save(canvasOf(o), 'mask'); };
 
-pickScene(SCENES[0]); methodChanged();
+pickScene(SCENES[0]);
 fetch('models/manifest.json').then((r) => r.ok ? r.json() : { models: [] }).then(({ models: list }) => {
   for (const m of list) addModel(m.id, { name: m.name, size: m.size || 224, url: 'models/' + m.file });
-  if (list.length) { $('model').value = list[0].id; methodChanged(); }
+  if (list.length && !models.has(photoModel)) photoModel = list[0].id;
+  if (list.length && !isSample() && !isModel()) { setMethod(photoModel); analyse(); } // a photo was opened before the list arrived
 }).catch(() => {});
 
 // ---------- results ----------

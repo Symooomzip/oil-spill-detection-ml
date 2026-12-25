@@ -110,7 +110,7 @@ def main():
     listed = json.loads(manifest.read_text())["models"] if manifest.exists() else []
     listed = [m for m in listed if m["id"] != args.model]
     listed.append({"id": args.model, "name": args.model, "file": out.name, "size": 224})
-    order = list(MODELS)  # best validation IoU first; the site opens on the first entry
+    order = list(MODELS)  # best validation IoU first
     listed.sort(key=lambda m: order.index(m["id"]))
     manifest.write_text(json.dumps({"models": listed}, indent=2) + "\n")
     print(f"Added to {manifest}")
