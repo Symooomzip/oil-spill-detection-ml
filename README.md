@@ -56,6 +56,7 @@ browser (GitHub Pages)                      AWS Lambda (container, CPU)
 ```
 
 - Only the 224-pixel copy is sent. The server keeps it in memory while it works and stores nothing.
+- A photo takes about one second from upload to outline, measured on the live site with the server awake.
 - The page wakes the server when it opens. After a quiet period, waking up and loading a network takes longer than usual.
 - If the server is down, the page offers to run U-Mamba, MultiCBAM or TransUNet in the browser. That download (25 to 91 MB) only starts if the visitor picks it.
 
@@ -146,7 +147,7 @@ Weights are saved in `OilSpillProject/` as `*_best.pth` and `*_final.pth`. They 
 │   │   ├── app.js             Starts every section
 │   │   ├── ocean.js           Hero: oil simulation, floating headline, boat
 │   │   ├── detector.js        Detector interface
-│   │   ├── detect.js          Dark-spot baseline, ONNX runner, outlines
+│   │   ├── detect.js          Dark-spot baseline, AWS and ONNX runners, outlines
 │   │   ├── drift.js           Drift forecast
 │   │   ├── pipeline.js        The four live steps
 │   │   ├── chart.js           Training curves
