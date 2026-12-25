@@ -1,1 +1,22 @@
-{ "models": [] }
+{
+  "models": [
+    {
+      "id": "TransUNet",
+      "name": "TransUNet",
+      "file": "TransUNet.onnx",
+      "size": 224
+    },
+    {
+      "id": "UMamba",
+      "name": "UMamba",
+      "file": "UMamba.onnx",
+      "size": 224
+    },
+    {
+      "id": "MultiCBAM",
+      "name": "MultiCBAM",
+      "file": "MultiCBAM.onnx",
+      "size": 224
+    }
+  ]
+}
