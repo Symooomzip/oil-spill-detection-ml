@@ -69,6 +69,7 @@ OilSpillProject/*.pt
 
 # Website
 !docs/preview.jpg
+!docs/screenshots/*.jpg
 # Too big for GitHub
 docs/models/UNetPlusPlus.onnx
 # Networks that only the AWS server uses

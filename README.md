@@ -20,6 +20,24 @@ Deep learning models that outline oil spills in aerial and satellite images, and
 - **Shows its work.** The four steps from image to area play live on whatever image is loaded.
 - **Has a live ocean.** The hero is a WebGL fluid simulation with thin-film colours. Steer the boat through the oil, and watch the film stain the headline.
 
+## Screenshots
+
+**Detector:** five slicks outlined and measured in an aerial photo by U-Mamba.
+
+![The detector: orange outlines around five oil slicks near a boat, with the measured area beside them](docs/screenshots/detector.jpg)
+
+**Drift forecast:** where the same slicks go over the next minutes.
+
+![The drift forecast: the slicks move right and spread out, with a line showing the path](docs/screenshots/drift.jpg)
+
+**Results:** every network's score and training curve.
+
+![The results section: a ranked list of the five networks beside their validation curves](docs/screenshots/results.jpg)
+
+## Frontend
+
+The website code is in [`docs/`](docs): the page ([`index.html`](docs/index.html)), its styles ([`style.css`](docs/style.css)) and the scripts ([`js/`](docs/js)).
+
 The site is plain HTML, CSS and JavaScript with no build step. It works on phones and respects reduced-motion settings.
 
 ## Results
@@ -152,7 +170,8 @@ Weights are saved in `OilSpillProject/` as `*_best.pth` and `*_final.pth`. They 
 │   │   ├── pipeline.js        The four live steps
 │   │   ├── chart.js           Training curves
 │   │   └── scenes.js          Synthetic radar samples
-│   └── models/                Exported networks and their manifest
+│   ├── models/                Exported networks and their manifest
+│   └── screenshots/           Images for this README
 ├── deploy/aws/                Model server for AWS Lambda and its deploy script
 ├── tests/                     Website and server tests
 ├── main.py                    Datasets, models and training loops
