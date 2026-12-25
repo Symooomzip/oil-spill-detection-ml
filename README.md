@@ -134,6 +134,8 @@ oil-spill-detection/
 ├── oil_spill_gradio_app.py     # Gradio web interface
 ├── run_training.py             # Training pipeline
 ├── helper_functions.py         # Utility functions
+├── export_onnx.py              # Export a checkpoint for the website
+├── docs/                       # Website (GitHub Pages)
 ├── REPORT.md                   # Performance report
 ├── OilSpillProject/            # Trained models directory
 │   ├── *_best.pth             # Best model checkpoints
@@ -214,22 +216,29 @@ seg_results = train_all_segmentation_models(train_loader, val_loader, num_epochs
 
 ## 🌐 Web Interface
 
-The Gradio interface provides two main tabs:
+### Website (`docs/`)
 
-### 1. Classification Tab
+A static site that runs entirely in the browser, so it can be hosted for free on GitHub Pages. It outlines slicks, measures their area and compares the segmentation networks.
 
-- Upload an image
-- Select a classification model
-- Get prediction with confidence scores
-- View probability distribution
+```bash
+# Preview locally at http://localhost:8000
+python -m http.server 8000 --directory docs
+```
 
-### 2. Segmentation Tab
+**Deploy:** in the repository's Settings > Pages, choose "Deploy from a branch", then the branch and the `/docs` folder.
 
-- Upload an image
-- Select a segmentation model
-- View segmentation mask
-- See overlay visualization
-- Get oil spill area statistics
+**Add a trained network:** without one, the site uses a classical dark-spot detector for radar images. To run your own checkpoint in the browser:
+
+```bash
+pip install torch timm segmentation-models-pytorch onnx onnxruntime
+python export_onnx.py --model VMUNet --weights OilSpillProject/VMUNet_best.pth
+```
+
+This writes `docs/models/VMUNet.onnx` (about 55 MB) and adds it to the site. Commit both changed files in `docs/models/`.
+
+### Gradio app
+
+`python oil_spill_gradio_app.py` runs all trained models locally, with one tab for classification and one for segmentation.
 
 ## 📈 Results
 

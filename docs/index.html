@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Oil spill detection</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Outline and measure oil slicks in satellite images, in your browser. Five segmentation networks compared, best validation IoU 0.877.">
+<meta name="claude:search" content="Website for an oil spill detection project. Visitors push a live oil slick around, run a slick detector on sample or uploaded satellite images, measure the area, and compare the training curves of five segmentation networks. Dark sea look with orange containment lines.">
+<meta name="theme-color" content="#071a1c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23071a1c'/%3E%3Cpath d='M7 18c0-6 6-9 11-8s8 5 6 9-6 5-10 4-7-1-7-5z' fill='none' stroke='%23ff5c1f' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <canvas id="ocean" aria-hidden="true"></canvas>
+  <nav>
+    <a class="brand" href="#top">Oil spill detection</a>
+    <a href="#detect">Detector</a><a href="#results">Results</a><a href="#run">Run it</a>
+    <a href="https://github.com/Symooomzip/oil-spill-detection-ml">GitHub</a>
+  </nav>
+  <div class="lead" id="top">
+    <h1>Find oil spills in satellite images</h1>
+    <p>Outline a slick, measure its area and export the mask. Your image never leaves your browser.</p>
+    <p class="cta"><a class="btn" href="#detect">Open the detector</a></p>
+  </div>
+  <p class="hint">Drag through the oil. The orange line follows its edge.</p>
+</header>
+
+<main>
+<section class="bench" id="detect">
+  <div class="head">
+    <h2>Detector</h2>
+    <div class="scenes" id="scenes" role="group" aria-label="Sample images"></div>
+  </div>
+  <div class="grid">
+    <div class="stage" id="stage">
+      <canvas id="view" width="720" height="480" role="img" aria-label="Image with detected oil outlined"></canvas>
+      <div class="sweep" id="sweep"></div>
+      <p class="busy" id="busy" role="status" hidden></p>
+    </div>
+    <aside class="read">
+      <p class="verdict" id="verdict" role="status">Analysing</p>
+      <dl>
+        <div class="big"><dt>Slick area</dt><dd id="area">&nbsp;</dd></div>
+        <div><dt>Share of image</dt><dd id="share">&nbsp;</dd></div>
+        <div><dt>Separate slicks</dt><dd id="count">&nbsp;</dd></div>
+        <div id="truthRow"><dt>IoU against the known answer</dt><dd id="truth">&nbsp;</dd></div>
+      </dl>
+      <p class="note" id="note"></p>
+      <div class="row"><button id="savePng">Save image</button><button id="saveMask">Save mask</button></div>
+    </aside>
+  </div>
+  <div class="controls">
+    <div class="field"><span id="viewL">View</span>
+      <div class="seg" role="group" aria-labelledby="viewL" id="views">
+        <button data-v="outline" aria-pressed="true">Outline</button><button data-v="mask" aria-pressed="false">Mask</button><button data-v="heat" aria-pressed="false">Score</button>
+      </div></div>
+    <label class="field" for="reveal"><span>Before and after</span><input type="range" id="reveal" min="0" max="100" value="100"></label>
+    <label class="field" for="cut"><span>Detection threshold <output id="cutOut">0.30</output></span><input type="range" id="cut" min="0.1" max="0.9" step="0.01" value="0.30"></label>
+    <label class="field" for="pixel"><span>Metres per pixel</span><input type="number" id="pixel" min="0.01" max="1000" step="any" value="10" inputmode="decimal"></label>
+    <label class="field" for="model"><span>Method</span><select id="model"><option value="dark">Dark-spot baseline</option></select></label>
+    <div class="field"><span>Your files</span>
+      <div class="row"><label class="btn file" for="file">Open image<input type="file" id="file" accept="image/*"></label>
+      <label class="btn file quiet" for="onnx">Load ONNX model<input type="file" id="onnx" accept=".onnx"></label></div></div>
+  </div>
+  <p class="fine" id="methodNote"></p>
+</section>
+
+<section class="fog" id="results">
+  <h2>VMUNet drew the closest outlines, with an IoU of 0.877</h2>
+  <p class="sub">IoU is the overlap between the predicted slick and the hand-drawn one, from 0 to 1. These are validation scores over 30 epochs. Pick a network to follow its curve.</p>
+  <div class="chartgrid">
+    <div class="nets" id="nets" role="group" aria-label="Networks"></div>
+    <figure><div class="plot"><svg id="chart" role="img" aria-label="Validation IoU per epoch for five networks"></svg><div class="tip" id="tip" hidden></div></div>
+      <figcaption>Curves are read off the saved training plot, accurate to about 0.005. Best scores come from the project report.</figcaption></figure>
+  </div>
+  <p class="caveat"><b>The classifiers need a harder test.</b> All five scored 100% from the first epoch. That usually means the validation set is too easy or holds a single class, so the outlines above are the result to trust.</p>
+</section>
+
+<section class="boom">
+  <h2>From image to outline</h2>
+  <ol>
+    <li><b>Resize</b>The image becomes 224 by 224 pixels, normalised the way the encoder was pretrained.</li>
+    <li><b>Score</b>An encoder and decoder give every pixel a probability of being oil.</li>
+    <li><b>Outline</b>Pixels over the threshold are grouped, and small specks are dropped.</li>
+    <li><b>Measure</b>The pixel count times the ground resolution gives an area.</li>
+  </ol>
+</section>
+
+<section class="run" id="run">
+  <div>
+    <h2>Put your trained network on this page</h2>
+    <p>The export script turns a checkpoint into a file the browser can run and adds it to the method list above.</p>
+  </div>
+  <pre tabindex="0"><code>pip install torch timm segmentation-models-pytorch onnx onnxruntime
+python export_onnx.py --model VMUNet --weights OilSpillProject/VMUNet_best.pth</code></pre>
+</section>
+</main>
+<footer>
+  <p>Built by Fakir Mohammed. <a href="https://github.com/Symooomzip/oil-spill-detection-ml">Code</a>, <a href="https://universe.roboflow.com/mon-ehjb6/oil-spill-detection-gajxc">training data</a>.</p>
+  <p>A research demo. Do not use it to direct a spill response.</p>
+</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
