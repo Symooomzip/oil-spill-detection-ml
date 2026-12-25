@@ -7,14 +7,15 @@
 [![Tests](https://github.com/Symooomzip/oil-spill-detection-ml/actions/workflows/test.yml/badge.svg)](https://github.com/Symooomzip/oil-spill-detection-ml/actions/workflows/test.yml)
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-red?logo=pytorch)
-![ONNX Runtime Web](https://img.shields.io/badge/ONNX_Runtime-Web-0c2629)
+![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-0c2629)
+![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-ff5c1f)
 
-Deep learning models that outline oil spills in aerial and satellite images, and a website that runs them in your browser. Images never leave the visitor's device.
+Deep learning models that outline oil spills in aerial and satellite images, and a website to try them. Visitors install and download nothing: the models run on AWS.
 
 ## What the website does
 
 - **Detects and measures.** Open a photo, paste one, or pick a sample. The page outlines the slick, measures its area and exports the image or mask.
-- **Runs real networks.** U-Mamba, MultiCBAM and TransUNet run locally through ONNX Runtime Web. Radar-style samples use a classical dark-spot detector, because the networks learned from colour photos.
+- **Runs real networks.** All five segmentation models run on AWS Lambda. Radar-style samples use a classical dark-spot detector, because the networks learned from colour photos.
 - **Forecasts the drift.** Set the wind and current, and watch where the detected slick goes next.
 - **Shows its work.** The four steps from image to area play live on whatever image is loaded.
 - **Has a live ocean.** The hero is a WebGL fluid simulation with thin-film colours. Steer the boat through the oil, and watch the film stain the headline.
@@ -25,13 +26,13 @@ The site is plain HTML, CSS and JavaScript with no build step. It works on phone
 
 Five segmentation networks were trained for 30 epochs. IoU is the overlap between the predicted slick and the hand-drawn one, from 0 to 1.
 
-| Network | Built from | Test IoU | Best validation IoU | In the demo |
-| --- | --- | --- | --- | --- |
-| MultiCBAM | UNet++, EfficientNet-B4 | **0.823** | 0.844 | Yes |
-| U-Mamba | U-Net, EfficientNet-B3 | 0.822 | 0.844 | Yes, default for photos |
-| UNet++ | UNet++, EfficientNet-B7 | 0.810 | 0.866 | No, over GitHub's 100 MB limit |
-| VMUNet | U-Net, MiT-B2 | 0.762 | **0.877** | No |
-| TransUNet | DeepLabV3+, MiT-B3 | 0.676 | 0.845 | Yes |
+| Network | Built from | Test IoU | Best validation IoU |
+| --- | --- | --- | --- |
+| MultiCBAM | UNet++, EfficientNet-B4 | **0.823** | 0.844 |
+| U-Mamba | U-Net, EfficientNet-B3 | 0.822 | 0.844 |
+| UNet++ | UNet++, EfficientNet-B7 | 0.810 | 0.866 |
+| VMUNet | U-Net, MiT-B2 | 0.762 | **0.877** |
+| TransUNet | DeepLabV3+, MiT-B3 | 0.676 | 0.845 |
 
 Test IoU is the average per image over the 65 test photos that have an oil outline. The names come from the papers that inspired each model; the "Built from" column says what the code actually uses.
 
@@ -46,6 +47,18 @@ Test IoU is the average per image over the 65 test photos that have an oil outli
 
 This is a research demo. Do not use it to direct a spill response.
 
+## How it works
+
+```
+browser (GitHub Pages)                      AWS Lambda (container, CPU)
+  shrinks the photo to 224 x 224   ----->     runs the chosen network
+  draws, measures, forecasts       <-----     returns one oil score per pixel
+```
+
+- Only the 224-pixel copy is sent. The server keeps it in memory while it works and stores nothing.
+- The page wakes the server when it opens. After a quiet period, waking up and loading a network takes longer than usual.
+- If the server is down, the page offers to run U-Mamba, MultiCBAM or TransUNet in the browser. That download (25 to 91 MB) only starts if the visitor picks it.
+
 ## Run the website locally
 
 ```bash
@@ -54,10 +67,18 @@ cd oil-spill-detection-ml
 python -m http.server 8000 --directory docs
 ```
 
-Open http://localhost:8000. To run the tests, which need Node.js 22 or newer and no packages:
+Open http://localhost:8000. On localhost the page looks for the model server on port 9000. Start it in a second terminal:
+
+```bash
+pip install onnxruntime numpy
+python deploy/aws/server.py
+```
+
+Tests need Node.js 22 or newer:
 
 ```bash
 npm test
+python -m unittest discover tests
 ```
 
 ### Add your own network
@@ -69,9 +90,24 @@ python export_onnx.py --model VMUNet --weights OilSpillProject/VMUNet_best.pth
 
 The script checks the exported network against PyTorch, writes it to `docs/models/` and adds it to the site. You can also open any `.onnx` file directly on the page.
 
+Add `--server` to export a full-precision copy for AWS only, for networks that are too big for GitHub.
+
 ### Deploy
 
-The site is hosted for free on GitHub Pages. In the repository, open Settings > Pages, choose "Deploy from a branch", then pick the branch and the `/docs` folder.
+**Site:** GitHub Pages serves the `/docs` folder (Settings > Pages > Deploy from a branch).
+
+**Models:** the server uses its own full-precision copies, which load faster. Create them by running `export_onnx.py --server` once per network. Then, with Docker running and the AWS CLI signed in:
+
+```bash
+docker build --platform linux/amd64 --provenance=false --sbom=false -t oil-spill-api:latest -f deploy/aws/Dockerfile .
+python deploy/aws/deploy.py
+```
+
+Put the printed address in `docs/models/manifest.json` as `api`. The endpoint is public. It answers only requests that name this site as their origin, and it limits each visitor per hour, but neither is real authentication. To pause it:
+
+```bash
+aws lambda put-function-concurrency --region eu-north-1 --function-name oil-spill-api --reserved-concurrent-executions 0
+```
 
 ## Train the models
 
@@ -116,7 +152,8 @@ Weights are saved in `OilSpillProject/` as `*_best.pth` and `*_final.pth`. They 
 │   │   ├── chart.js           Training curves
 │   │   └── scenes.js          Synthetic radar samples
 │   └── models/                Exported networks and their manifest
-├── tests/                     Website tests
+├── deploy/aws/                Model server for AWS Lambda and its deploy script
+├── tests/                     Website and server tests
 ├── main.py                    Datasets, models and training loops
 ├── run_training.py            Full training run and report
 ├── helper_functions.py        Evaluation and report helpers

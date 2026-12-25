@@ -1,7 +1,7 @@
 // The detector bench: picks a method, runs it on an image, measures the slick and draws the result.
 // Other sections listen to `bench` for a 'result' event and read `bench.current`.
 import { SCENES, renderScene } from './scenes.js';
-import { darkSpot, openModel, runModel, regions, contours, iou } from './detect.js';
+import { darkSpot, askServer, openModel, runModel, regions, contours, iou } from './detect.js';
 import { $, calm, canvasOf, whileVisible, countTo } from './ui.js';
 
 export const bench = new EventTarget();
@@ -14,9 +14,10 @@ const CUT = { dark: .3, model: .5 };
 const SAMPLE_METRES = 10;             // ground size of one pixel, like Sentinel-1
 const PHOTO_METRES = .3;              // a guess for aerial photos, until the visitor enters the real value
 
-const models = new Map();             // id -> { name, size, session | url }
+const models = new Map();             // id -> { name, size, server, session, url }
+let api = null;                       // address of the model server, from the manifest
 // The samples are radar-style and the networks learned from colour photos, so each kind of image gets its own method.
-let photoModel = 'UMamba';            // smallest download among the best on the test photos; then the last one picked
+let photoModel = 'UMamba';            // the quickest of the two best on the test photos; then the last one picked
 const state = { image: null, truth: null, scale: 1, score: null, found: null, view: 'outline', name: '', job: 0, sweep: 0 };
 let base = null, layer = null, march = 0;
 
@@ -37,12 +38,25 @@ function setImage(image, { truth = null, scale = 1, name }) {
   layer = null;
   view.width = image.width;
   view.height = image.height;
+  paint(); // show the image at once, before the result is in
   return analyse();
 }
 
 async function score() {
   if (!isModel()) return darkSpot(state.image);
   const m = models.get($('model').value);
+  if (m.server) {
+    const slow = setTimeout(() => busy('Waking the server up'), 1500); // it sleeps when nobody uses it
+    try {
+      return await askServer(api, $('model').value, state.image, m.size);
+    } catch (e) {
+      if (e.name === 'Error') throw e; // the server answered and said why
+      offerLocal();
+      throw new Error('The model server is not answering. Try again in a minute, or pick a network marked "in this browser" to download it and run it here.');
+    } finally {
+      clearTimeout(slow);
+    }
+  }
   if (!m.session) {
     busy('Downloading the network');
     m.session = await openModel(await download(m.url));
@@ -203,7 +217,7 @@ function sweepIn() {
   if (calm.matches) { $('reveal').value = 100; return paint(); }
   const t0 = performance.now();
   (function go(t) {
-    const f = Math.min(1, Math.max(0, (t - t0) / 1100));
+    const f = Math.min(1, Math.max(0, (t - t0) / (isSample() ? 1100 : 450)));
     $('reveal').value = 100 * (1 - (1 - f) ** 2);
     paint();
     if (f < 1) state.sweep = requestAnimationFrame(go);
@@ -217,7 +231,7 @@ function setMethod(id) {
   $('cut').value = isModel() ? CUT.model : CUT.dark;
   $('cutOut').textContent = (+$('cut').value).toFixed(2);
   $('methodNote').textContent = isModel()
-    ? 'A trained network from this project, running on your device. It learned from colour photos of spills, not radar images. The threshold is the oil probability a pixel needs to count.'
+    ? 'A trained network from this project. It learned from colour photos of spills, not radar images. The threshold is the oil probability a pixel needs to count.'
     : 'The baseline is not a neural network. It looks for patches darker than the sea around them, which is how oil shows up in radar images such as Sentinel-1. It is not made for ordinary colour photos. For photos, pick a trained network from the list or load an ONNX file.';
 }
 function pickScene(scene) {
@@ -262,6 +276,10 @@ async function openModelFile(file) {
     $('note').textContent = `${file.name} could not be opened. ${e.message}`;
   }
 }
+/** Only when the server is down: let the visitor choose to download a network. Never done on its own. */
+function offerLocal() {
+  for (const [id, m] of [...models]) if (m.server && m.url) addModel(`local:${id}`, { name: `${m.name}, in this browser (${m.megabytes} MB)`, size: m.size, url: m.url });
+}
 function addModel(id, model) {
   if (!models.has(id)) $('model').add(new Option(model.name, id));
   models.set(id, model);
@@ -269,8 +287,10 @@ function addModel(id, model) {
 async function loadManifest() {
   const res = await fetch('models/manifest.json');
   if (!res.ok) return;
-  const { models: list } = await res.json();
-  for (const m of list) addModel(m.id, { name: m.name, size: m.size || 224, url: 'models/' + m.file });
+  const { api: server, models: list } = await res.json();
+  api = location.hostname === 'localhost' ? 'http://localhost:9000/' : server;
+  if (api) fetch(api).catch(() => {}); // wake the server while the visitor is still reading
+  for (const m of list) addModel(m.id, { name: m.name, size: m.size || 224, server: true, url: m.file && 'models/' + m.file, megabytes: m.megabytes });
   if (!list.length) return;
   if (!models.has(photoModel)) photoModel = list[0].id;
   if (!isSample() && !isModel()) { setMethod(photoModel); analyse(); } // a photo was opened before the list arrived

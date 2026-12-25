@@ -27,6 +27,7 @@ MODELS = {
     "MultiCBAM": (smp.UnetPlusPlus, ["efficientnet-b4"]),
 }
 SITE = Path(__file__).resolve().parent / "docs" / "models"
+SERVER = Path(__file__).resolve().parent / "deploy" / "aws" / "models"
 GITHUB_LIMIT_MB = 100
 
 
@@ -79,17 +80,21 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, choices=MODELS)
     ap.add_argument("--weights", required=True, type=Path)
+    ap.add_argument("--server", action="store_true",
+                    help="full-precision copy for the AWS server only, without adding it to the site")
     args = ap.parse_args()
     if not args.weights.is_file():
         raise SystemExit(f"No checkpoint at {args.weights}")
 
     net = load(args.model, args.weights)
-    SITE.mkdir(parents=True, exist_ok=True)
-    out = SITE / f"{args.model}.onnx"
+    folder = SERVER if args.server else SITE
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"{args.model}.onnx"
     image = torch.randn(1, 3, 224, 224)
     torch.onnx.export(net, (image,), str(out), input_names=["image"], output_names=["oil"],
                       opset_version=17, dynamo=False)
-    store_as_float16(str(out))
+    if not args.server:
+        store_as_float16(str(out))
 
     with torch.no_grad():
         want = net(image).numpy()
@@ -101,18 +106,21 @@ def main():
 
     size = out.stat().st_size / 1e6
     print(f"Wrote {out} ({size:.0f} MB), largest difference from PyTorch {diff:.5f}")
+    if args.server:
+        return
     if size >= GITHUB_LIMIT_MB:
         print("GitHub refuses files over 100 MB, so this one was not added to the site list.\n"
               "Open it with 'Load ONNX model' on the page, or export a smaller network such as VMUNet.")
         return
 
     manifest = SITE / "manifest.json"
-    listed = json.loads(manifest.read_text())["models"] if manifest.exists() else []
+    site = json.loads(manifest.read_text()) if manifest.exists() else {"models": []}
+    listed = site["models"]
     listed = [m for m in listed if m["id"] != args.model]
-    listed.append({"id": args.model, "name": args.model, "file": out.name, "size": 224})
+    listed.append({"id": args.model, "name": args.model, "file": out.name, "megabytes": round(size), "size": 224})
     order = list(MODELS)  # best validation IoU first
     listed.sort(key=lambda m: order.index(m["id"]))
-    manifest.write_text(json.dumps({"models": listed}, indent=2) + "\n")
+    manifest.write_text(json.dumps({**site, "models": listed}, indent=2) + "\n")
     print(f"Added to {manifest}")
 
 

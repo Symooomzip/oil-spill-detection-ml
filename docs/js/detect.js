@@ -1,6 +1,7 @@
 // Two ways to find oil, both returning a score map (0..1) at image size:
 //   darkSpot(): classical radar baseline. Oil damps waves, so it looks darker than the sea around it.
-//   runModel(): one of the project's trained networks, exported to ONNX.
+//   askServer(): one of the project's trained networks, running on AWS (deploy/aws).
+//   runModel(): the same kind of network running in this browser, from an ONNX file.
 // regions() and contours() then turn a score map into measured outlines.
 
 function integral(a, w, h) {
@@ -42,10 +43,9 @@ export function darkSpot(image) {
   return o;
 }
 
-// Same preprocessing as the Python app: cv2.resize (bilinear, no antialias) then ImageNet normalisation.
-export function toTensor(image, size) {
-  const { width: w, height: h, data: d } = image, o = new Float32Array(3 * size * size);
-  const mean = [.485, .456, .406], std = [.229, .224, .225];
+// Same preprocessing as the Python app: cv2.resize (bilinear, no antialias) to RGB bytes, then ImageNet normalisation.
+export function toPixels(image, size) {
+  const { width: w, height: h, data: d } = image, o = new Uint8Array(3 * size * size);
   for (let y = 0; y < size; y++) {
     const fy = Math.min(h - 1, Math.max(0, (y + .5) * h / size - .5)), y0 = Math.floor(fy), y1 = Math.min(h - 1, y0 + 1), v = fy - y0;
     for (let x = 0; x < size; x++) {
@@ -53,11 +53,26 @@ export function toTensor(image, size) {
       for (let c = 0; c < 3; c++) {
         const p = (yy, xx) => d[(yy * w + xx) * 4 + c];
         const val = (p(y0, x0) * (1 - u) + p(y0, x1) * u) * (1 - v) + (p(y1, x0) * (1 - u) + p(y1, x1) * u) * v;
-        o[c * size * size + y * size + x] = (val / 255 - mean[c]) / std[c];
+        o[(y * size + x) * 3 + c] = Math.round(val);
       }
     }
   }
   return o;
+}
+export function toTensor(image, size) {
+  const rgb = toPixels(image, size), n = size * size, o = new Float32Array(3 * n);
+  const mean = [.485, .456, .406], std = [.229, .224, .225];
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) o[c * n + i] = (rgb[i * 3 + c] / 255 - mean[c]) / std[c];
+  return o;
+}
+
+/** Send a small copy of the image to the server and get its oil map back. */
+export async function askServer(api, model, image, size = 224) {
+  const res = await fetch(`${api}?model=${encodeURIComponent(model)}`, { method: 'POST', body: toPixels(image, size), headers: { 'Content-Type': 'application/octet-stream' }, signal: AbortSignal.timeout(35000) });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `The server answered with an error (${res.status}).`);
+  const map = new Uint8Array(await res.arrayBuffer());
+  if (map.length !== size * size) throw new Error('The server sent an incomplete answer.');
+  return upscale(Float32Array.from(map, (v) => v / 255), size, size, image.width, image.height);
 }
 function upscale(a, sw, sh, w, h) {
   const o = new Float32Array(w * h);

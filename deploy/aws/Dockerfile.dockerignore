@@ -1,0 +1,3 @@
+*
+!deploy/aws/models/*.onnx
+!deploy/aws/server.py

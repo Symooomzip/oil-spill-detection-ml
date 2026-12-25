@@ -1,21 +1,35 @@
 {
+  "api": "https://4jverwbjlyjgvm5qrtlvfuh3ju0qmhtu.lambda-url.eu-north-1.on.aws/",
   "models": [
     {
-      "id": "TransUNet",
-      "name": "TransUNet",
-      "file": "TransUNet.onnx",
-      "size": 224
-    },
-    {
       "id": "UMamba",
-      "name": "UMamba",
+      "name": "U-Mamba",
       "file": "UMamba.onnx",
+      "megabytes": 25,
       "size": 224
     },
     {
       "id": "MultiCBAM",
       "name": "MultiCBAM",
       "file": "MultiCBAM.onnx",
+      "megabytes": 40,
+      "size": 224
+    },
+    {
+      "id": "UNetPlusPlus",
+      "name": "UNet++",
+      "size": 224
+    },
+    {
+      "id": "VMUNet",
+      "name": "VMUNet",
+      "size": 224
+    },
+    {
+      "id": "TransUNet",
+      "name": "TransUNet",
+      "file": "TransUNet.onnx",
+      "megabytes": 91,
       "size": 224
     }
   ]

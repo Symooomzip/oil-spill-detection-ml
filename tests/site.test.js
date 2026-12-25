@@ -7,7 +7,7 @@ globalThis.ImageData = class {
   constructor(width, height) { Object.assign(this, { width, height, data: new Uint8ClampedArray(width * height * 4) }); }
 };
 const { SCENES, renderScene } = await import('../docs/js/scenes.js');
-const { darkSpot, toTensor, regions, contours, iou } = await import('../docs/js/detect.js');
+const { darkSpot, askServer, toTensor, regions, contours, iou } = await import('../docs/js/detect.js');
 const { driftVelocity, mixing, spreadAfter, bearingName, release, moved } = await import('../docs/js/drift.js');
 
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) <= by, `${a} is not within ${by} of ${b}`);
@@ -72,10 +72,25 @@ test('bigger scenes mix faster', () => {
   near(mixing(200), .09, .01);  // a drone photo
 });
 
-test('every network in the manifest is in the repository and under 100 MB', () => {
+test('the server gets RGB bytes and its answer becomes a score map', async () => {
+  const image = new ImageData(8, 8), real = globalThis.fetch;
+  image.data.fill(200);
+  let sent;
+  globalThis.fetch = async (url, options) => { sent = { url, ...options }; return new Response(new Uint8Array(16).fill(255)); };
+  const map = await askServer('https://server.test/', 'UMamba', image, 4);
+  assert.equal(sent.url, 'https://server.test/?model=UMamba');
+  assert.deepEqual([...sent.body], Array(48).fill(200));
+  assert.equal(map.length, 64);
+  near(map[0], 1);
+  globalThis.fetch = async () => new Response('{"error":"Unknown model."}', { status: 404 });
+  await assert.rejects(askServer('https://server.test/', 'x', image, 4), /Unknown model/);
+  globalThis.fetch = real;
+});
+
+test('every downloadable network in the manifest is in the repository and under 100 MB', () => {
   const { models } = JSON.parse(readFileSync(new URL('../docs/models/manifest.json', import.meta.url)));
   assert.ok(models.length);
-  for (const m of models) {
+  for (const m of models.filter((x) => x.file)) {
     const size = readFileSync(new URL(`../docs/models/${m.file}`, import.meta.url)).length;
     assert.ok(size > 1e6 && size < 100e6, `${m.file} is ${size} bytes`);
   }

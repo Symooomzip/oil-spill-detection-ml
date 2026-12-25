@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <title>Oil spill detection</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Outline an oil slick, measure it and forecast where it drifts, in your browser. Runs trained segmentation networks on your own device.">
+<meta name="description" content="Outline an oil slick, measure it and forecast where it drifts. Five trained segmentation networks, nothing to install.">
 <meta name="claude:search" content="Website for an oil spill detection project. Visitors steer a small boat through a live oil slick, run a slick detector on sample or uploaded images, measure the area, forecast where the slick drifts with wind and current, and compare five segmentation networks. Dark sea look with orange containment booms.">
 <meta property="og:title" content="Oil spill detection">
-<meta property="og:description" content="Outline an oil slick, measure it and forecast where it drifts, in your browser.">
+<meta property="og:description" content="Outline an oil slick, measure it and forecast where it drifts.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://symooomzip.github.io/oil-spill-detection-ml/">
 <meta property="og:image" content="https://symooomzip.github.io/oil-spill-detection-ml/preview.jpg">
@@ -35,7 +35,7 @@
   </nav>
   <h1 id="title"><span>Find oil</span> <span>spills from</span> <span>above</span></h1>
   <div class="lead">
-    <p>Outline a slick, measure it, and see where it drifts next. Your image never leaves your browser.</p>
+    <p>Drop in a photo and get the slick outlined and measured. Then see where it drifts next.</p>
     <a class="btn" href="#detect">Open the detector</a>
     <p class="hint" id="hint">Steer the boat through the oil.</p>
   </div>
@@ -144,7 +144,7 @@ python export_onnx.py --model VMUNet --weights OilSpillProject/VMUNet_best.pth</
 <canvas class="boomline" aria-hidden="true"></canvas>
 <footer>
   <p>Built by Fakir Mohammed. <a href="https://github.com/Symooomzip/oil-spill-detection-ml">Code</a>, <a href="https://universe.roboflow.com/mon-ehjb6/oil-spill-detection-gajxc">training data</a>.</p>
-  <p>A research demo. Do not use it to direct a spill response.</p>
+  <p>Only a 224-pixel copy of your photo is sent to the model, and it is not stored. A research demo: do not use it to direct a spill response.</p>
 </footer>
 <script type="module" src="js/app.js"></script>
 </body>

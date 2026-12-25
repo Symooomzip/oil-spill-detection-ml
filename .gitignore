@@ -71,3 +71,5 @@ OilSpillProject/*.pt
 !docs/preview.jpg
 # Too big for GitHub
 docs/models/UNetPlusPlus.onnx
+# Networks that only the AWS server uses
+deploy/aws/models/
